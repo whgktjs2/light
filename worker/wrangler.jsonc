@@ -1,0 +1,9 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "light-stage-api",
+  "main": "index.ts",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "LightRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LightRoom"] }],
+  "vars": { "ALLOWED_ORIGINS": "https://whgktjs2.github.io" }
+}
