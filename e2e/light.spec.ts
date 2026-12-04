@@ -9,22 +9,22 @@ test('로컬 조명, 마스터, Blackout 복원과 초기화', async ({ page }) 
   await expect(page.getByTestId('output-0')).toHaveText('0%');
   await page.getByRole('button', { name: 'BLACKOUT' }).click();
   await expect(page.getByTestId('output-0')).toHaveText('20%');
-  await page.getByRole('button', { name: '기본값으로 초기화' }).click();
+  await page.getByRole('button', { name: '초기화', exact: true }).click();
   await expect(page.getByTestId('output-0')).toHaveText('75%');
   await page.screenshot({ path: 'docs/stage-desktop.png', fullPage: true });
 });
 test('서로 다른 브라우저의 무대와 아이패드 조작 및 재접속', async ({ page, browser }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '아이패드 연결하기' }).click();
-  await expect(page.getByRole('status').first()).toHaveText('실시간 연결됨');
+  await page.getByRole('button', { name: '코드 만들기' }).click();
+  await expect(page.getByRole('status').first()).toHaveText('연결됨');
   const code = await page.locator('.room-code').innerText();
+  expect(code).toMatch(/^\d{4}$/);
   const context = await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true });
   const pad = await context.newPage();
   await pad.goto('/#view=controller');
-  await pad.getByRole('button', { name: '방 코드로 참여' }).click();
-  await pad.getByRole('textbox', { name: '방 코드' }).fill(code.replace(/\s/g, ''));
-  await pad.getByRole('button', { name: '컨트롤러 연결', exact: true }).click();
-  await expect(pad.getByRole('status').first()).toHaveText('실시간 연결됨');
+  await pad.getByRole('textbox', { name: '연결 코드' }).fill(code);
+  await pad.getByRole('button', { name: '연결', exact: true }).click();
+  await expect(pad.getByRole('status').first()).toHaveText('연결됨');
   await pad.getByRole('slider', { name: '빨강 밝기', exact: true }).fill('30');
   await pad.getByRole('button', { name: '초록 조명 전원', exact: true }).click();
   await expect(page.getByTestId('output-0')).toHaveText('30%');
@@ -34,11 +34,11 @@ test('서로 다른 브라우저의 무대와 아이패드 조작 및 재접속'
   await pad.getByRole('button', { name: 'BLACKOUT' }).click();
   await expect(page.getByTestId('output-2')).toHaveText('75%');
   await context.setOffline(true);
-  await expect(pad.getByRole('status').first()).not.toHaveText('실시간 연결됨', { timeout: 15000 });
+  await expect(pad.getByRole('status').first()).not.toHaveText('연결됨', { timeout: 15000 });
   await expect(pad.getByRole('slider', { name: '빨강 밝기', exact: true })).toBeDisabled();
   await context.setOffline(false);
-  await expect(pad.getByRole('status').first()).toHaveText('실시간 연결됨', { timeout: 20000 });
-  await expect(pad.getByTestId('level-0')).toHaveText('30');
+  await expect(pad.getByRole('status').first()).toHaveText('연결됨', { timeout: 20000 });
+  await expect(pad.getByTestId('level-0')).toHaveText('30%');
   const desk = await pad.locator('.desk').boundingBox();
   expect(desk!.y + desk!.height).toBeLessThanOrEqual(768);
   await pad.screenshot({ path: 'docs/controller-ipad.png', fullPage: true });
@@ -52,8 +52,8 @@ test('아이폰 크기에서도 가로 넘침이 없다', async ({ page }) => {
 test('방 생성 실패 시 빈 코드 대신 이해할 수 있는 오류를 표시한다', async ({ page }) => {
   await page.route('**/api/rooms', route => route.fulfill({ status: 404, contentType: 'text/html', body: '<html>Not found</html>' }));
   await page.goto('/');
-  await page.getByRole('button', { name: '아이패드 연결하기' }).click();
+  await page.getByRole('button', { name: '코드 만들기' }).click();
   await expect(page.getByRole('alert')).toContainText('연결 서버 주소가 올바르지 않습니다');
   await expect(page.locator('.room-code')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '아이패드 연결하기' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '코드 만들기' })).toBeEnabled();
 });

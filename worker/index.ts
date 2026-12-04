@@ -1,8 +1,12 @@
 import { initialState, isCommand, reduce, type LightState } from '../shared/state';
 interface Env { ROOMS: DurableObjectNamespace; ALLOWED_ORIGINS: string }
 const json = (body: unknown, status = 200) => Response.json(body, { status });
-const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-function roomCode() { return Array.from(crypto.getRandomValues(new Uint8Array(8)), n => alphabet[n % alphabet.length]).join(''); }
+function roomCode() {
+  // Rejection sampling gives every four-digit code the same probability.
+  let value: number;
+  do { value = crypto.getRandomValues(new Uint16Array(1))[0]; } while (value >= 60000);
+  return String(value % 10000).padStart(4, '0');
+}
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -15,7 +19,7 @@ export default {
     let response: Response;
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       let code = roomCode();
-      for (let attempt = 0; attempt < 3; attempt++) {
+      for (let attempt = 0; attempt < 20; attempt++) {
         const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
         response = await stub.fetch('https://room/init', { method: 'POST' });
         if (response.ok) return new Response(JSON.stringify({ code }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': origin } });
@@ -23,7 +27,7 @@ export default {
       }
       response = json({ error: '방 생성에 실패했습니다. 다시 시도해 주세요.' }, 503);
     } else {
-      const match = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{8})\/ws$/);
+      const match = url.pathname.match(/^\/api\/rooms\/(\d{4}|[A-Z2-9]{8})\/ws$/);
       if (!match) response = json({ error: '연결 주소를 확인해 주세요.' }, 404);
       else response = await env.ROOMS.get(env.ROOMS.idFromName(match[1])).fetch(request);
     }

@@ -10,7 +10,7 @@ export async function createRoom(): Promise<string> {
   if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('연결 서버 주소가 올바르지 않습니다. 배포 설정의 VITE_API_URL을 확인해 주세요.');
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || '방을 만들 수 없습니다.');
-  if (typeof data.code !== 'string' || !/^[A-Z2-9]{8}$/.test(data.code)) throw new Error('연결 코드를 받지 못했습니다. 다시 시도해 주세요.');
+  if (typeof data.code !== 'string' || !/^\d{4}$/.test(data.code)) throw new Error('연결 코드를 받지 못했습니다. 다시 시도해 주세요.');
   return data.code;
 }
 export function useConnection(code: string, role: Role) {
