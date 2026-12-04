@@ -76,7 +76,7 @@ npm run deploy:api
 3. Settings → Secrets and variables → Actions → Variables에 `VITE_API_URL`을 추가하고 위의 새 Worker HTTPS 주소를 입력합니다.
 4. `main`에 push하거나 `Deploy GitHub Pages` 워크플로를 수동 실행합니다.
 
-`pages.yml`이 테스트와 빌드를 실행하고 배포합니다. 저장소 이름에 맞게 Vite의 기본 경로를 자동 지정합니다. 루트 사용자 사이트 저장소에서는 워크플로의 `VITE_BASE_PATH`를 `/`로 변경합니다. `VITE_API_URL`이 비어 있으면 배포된 정적 화면에서 로컬 미리보기는 가능하지만 기기 간 실시간 연결은 되지 않습니다.
+`pages.yml`이 테스트와 빌드를 실행하고 배포합니다. 저장소 이름에 맞게 Vite의 기본 경로를 자동 지정합니다. 루트 사용자 사이트 저장소에서는 워크플로의 `VITE_BASE_PATH`를 `/`로 변경합니다. 운영 빌드에서 `VITE_API_URL`이 비어 있으면 기본 서버 `https://light-stage-api.yp21h-yesno-2026.workers.dev`를 사용합니다. 다른 서버로 옮길 때는 `VITE_API_URL`을 등록하고 다시 배포합니다. 로컬 개발은 기존처럼 Vite 프록시를 사용합니다.
 
 선택적으로 `Deploy Light API` 워크플로를 사용하려면 GitHub Actions Secrets에 해당 계정의 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`를 설정한 뒤 수동 실행합니다. 토큰을 소스나 프런트엔드 환경 변수에 넣지 않습니다.
 

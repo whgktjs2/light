@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { initialState, reduce, type Command, type LightState } from '../shared/state';
 export type Role = 'stage' | 'controller';
-const api = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+// Production has a known, separate light API; local development keeps Vite's proxy.
+const api = (import.meta.env.VITE_API_URL?.trim() || (import.meta.env.PROD ? 'https://light-stage-api.yp21h-yesno-2026.workers.dev' : '')).replace(/\/$/, '');
 export async function createRoom(): Promise<string> {
-  const response = await fetch(`${api}/api/rooms`, { method: 'POST' });
+  let response: Response;
+  try { response = await fetch(`${api}/api/rooms`, { method: 'POST', signal: AbortSignal.timeout(15000) }); }
+  catch { throw new Error('연결 서버에 접속할 수 없습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.'); }
+  if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('연결 서버 주소가 올바르지 않습니다. 배포 설정의 VITE_API_URL을 확인해 주세요.');
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || '방을 만들 수 없습니다.');
+  if (typeof data.code !== 'string' || !/^[A-Z2-9]{8}$/.test(data.code)) throw new Error('연결 코드를 받지 못했습니다. 다시 시도해 주세요.');
   return data.code;
 }
 export function useConnection(code: string, role: Role) {

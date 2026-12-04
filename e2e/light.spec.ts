@@ -49,3 +49,11 @@ test('아이폰 크기에서도 가로 넘침이 없다', async ({ page }) => {
   await page.goto('/#view=controller');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+test('방 생성 실패 시 빈 코드 대신 이해할 수 있는 오류를 표시한다', async ({ page }) => {
+  await page.route('**/api/rooms', route => route.fulfill({ status: 404, contentType: 'text/html', body: '<html>Not found</html>' }));
+  await page.goto('/');
+  await page.getByRole('button', { name: '아이패드 연결하기' }).click();
+  await expect(page.getByRole('alert')).toContainText('연결 서버 주소가 올바르지 않습니다');
+  await expect(page.locator('.room-code')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '아이패드 연결하기' })).toBeEnabled();
+});
