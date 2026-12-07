@@ -1,4 +1,4 @@
-import { initialState, isCommand, reduce, type LightState } from '../shared/state';
+import { initialState, isCommand, normalizeState, reduce, type LightState } from '../shared/state';
 interface Env { ROOMS: DurableObjectNamespace; ALLOWED_ORIGINS: string }
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 function roomCode() {
@@ -43,7 +43,7 @@ export class LightRoom {
   constructor(private ctx: DurableObjectState) {
     ctx.blockConcurrencyWhile(async () => {
       const saved = await ctx.storage.get<LightState>('state');
-      if (saved) { this.state = saved; this.exists = true; }
+      if (saved) { this.state = normalizeState(saved); this.exists = true; }
     });
   }
   async fetch(request: Request) {

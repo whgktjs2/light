@@ -1,0 +1,54 @@
+import { useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
+import { fixtureFile, parseFixtureFile } from '../shared/fixtures';
+import { lights, output, type Command, type LightState } from '../shared/state';
+
+type Props = { state: LightState; send: (command: Command) => void; disabled: boolean };
+const pending = '실제 장비 기능 자료 확인 후 연결 예정';
+function DummyKey({ children, tone = '' }: { children?: React.ReactNode; tone?: string }) {
+  return <button className={`hardware-key ${tone}`} disabled title={pending}>{children || <span aria-hidden="true">&nbsp;</span>}</button>;
+}
+function DummyFader({ index }: { index: number }) {
+  return <div className={`dummy-fader fader-${index}`} aria-hidden="true"><span className="track-number">{index}</span><div className="fader-ruler"><i className="fixed-cap"/></div></div>;
+}
+export function Controller({ state, send, disabled }: Props) {
+  const [selected, setSelected] = useState(0);
+  const [fileError, setFileError] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const importColors = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 20000) throw new Error('20KB 이하의 색상 JSON 파일을 선택하세요.');
+      const colors = parseFixtureFile(JSON.parse((await file.text()).replace(/^\uFEFF/, '')));
+      send({ type: 'colors', colors }); setFileError('');
+    } catch (error) { setFileError(error instanceof SyntaxError ? 'JSON 파일 형식을 확인하세요.' : error instanceof Error ? error.message : '색상 파일을 불러오지 못했습니다.'); }
+    event.target.value = '';
+  };
+  const saveColors = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(fixtureFile(state.colors), null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'fixture-colors.json'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return <section className="controller-area" aria-label="조명 조작">
+    <div className="config-tools"><button disabled={disabled} onClick={() => input.current?.click()}>색상 불러오기</button><input ref={input} type="file" accept=".json,application/json" aria-label="색상 JSON 파일" className="file-input" onChange={importColors} disabled={disabled}/><button onClick={saveColors}>JSON 저장</button><a href={`${import.meta.env.BASE_URL}fixture-color-editor.html`} download="조명색상설정.html">색상 설정파일</a></div>
+    {fileError && <div className="error" role="alert">{fileError}</div>}
+    <div className="desk console-chassis">
+      <div className="chassis-top"><span className="socket"/><span className="socket small"/><span className="hardware-caption">INTELLIGENT MOVING LIGHT CONTROLLER</span><strong>NTD</strong></div>
+      <div className="top-bank"><div className="top-faders">{Array.from({ length: 24 }, (_, i) => <DummyFader key={i} index={i + 1}/>)}</div><div className="grand-master"><label htmlFor="master">MASTER</label><input id="master" className="vertical-fader master-fader" type="range" min="0" max="100" aria-label="전체 밝기" value={state.master} disabled={disabled} onChange={e => send({ type: 'master', value: Number(e.target.value) })}/><output>{state.master}%</output></div><DummyFader index={0}/></div>
+      <div className="fixture-bank" aria-label="1번부터 12번 조명">
+        {lights.map((light, i) => <div className={`fixture-strip ${selected === i ? 'selected-fixture' : ''}`} key={light.number} style={{ '--channel': state.colors[i] } as CSSProperties}>
+          <span className="fixture-led" style={{ opacity: output(state, i) > 0 ? 1 : .18 }}/>
+          <label className="fixture-number" htmlFor={`fixture-${i}`}>{light.number}</label>
+          <div className="fixture-track"><input id={`fixture-${i}`} className="vertical-fader fader" type="range" min="0" max="100" aria-label={`${light.number}번 밝기`} value={state.levels[i]} disabled={disabled} onFocus={() => setSelected(i)} onChange={e => { setSelected(i); send({ type: 'level', index: i, value: Number(e.target.value) }); }}/></div>
+          <button className="fixture-button" aria-label={`${light.number}번 조명 전원`} aria-pressed={state.enabled[i]} disabled={disabled} onClick={() => { setSelected(i); send({ type: 'toggle', index: i, value: !state.enabled[i] }); }}>{light.number}</button>
+          <output className="fixture-value" data-testid={`level-${i}`}>{state.levels[i]}%</output>
+        </div>)}
+      </div>
+      <div className="display-bank"><div className="preset-keys">{Array.from({ length: 16 }, (_, i) => <DummyKey key={i} tone={i > 11 ? 'ivory' : ''}/>)}</div><div className="model-name">GT 1024S</div><div className="lcd-wrap"><div className="lcd" aria-live="polite"><span>FIXTURE {String(selected + 1).padStart(2, '0')}</span><strong data-testid="selected-dimmer">DIMMER {state.levels[selected]}%</strong><span className="lcd-color"><i style={{ background: state.colors[selected] }}/><output data-testid="selected-color">{state.colors[selected].toUpperCase()}</output></span><span>{state.blackout ? 'BLACKOUT' : `OUTPUT ${Math.round(output(state, selected))}%`}</span></div><div className="lcd-side">{Array.from({ length: 5 }, (_, i) => <DummyKey key={i} tone="ivory"/>)}</div></div></div>
+      <div className="key-bank"><div className="bank-tabs">{Array.from({ length: 10 }, (_, i) => <DummyKey key={i} tone={i > 6 && i < 9 ? 'red' : 'ivory'}/>)}</div><div className="bottom-key-grid">{Array.from({ length: 20 }, (_, i) => <div key={i}><span>{i + 1}</span><DummyKey/></div>)}</div></div>
+      <div className="wheel-bank">{[1, 2].map(number => <div className="wheel-holder" key={number}><div className="encoder-wheel" role="img" aria-label={`휠 ${number}, 기능 확인 예정`} title={pending}><i/><i/><i/></div><span>WHEEL {number}</span></div>)}</div>
+      <div className="command-bank"><div className="function-grid"><DummyKey tone="ivory">ESC</DummyKey><DummyKey tone="blue">MODE</DummyKey><DummyKey tone="blue">SETUP</DummyKey><DummyKey tone="yellow">EDIT</DummyKey><DummyKey>COPY</DummyKey><DummyKey>DELETE</DummyKey><DummyKey>MOVE</DummyKey><DummyKey>AUTO</DummyKey><DummyKey>MUSIC</DummyKey></div><button className="hardware-key blackout" aria-label="BLACKOUT" aria-pressed={state.blackout} disabled={disabled} onClick={() => send({ type: 'blackout', value: !state.blackout })}>BLACKOUT</button><button className="hardware-key reset-key" disabled={disabled} onClick={() => send({ type: 'reset' })}>초기화</button><div className="arrow-keys"><DummyKey tone="ivory">▲</DummyKey><DummyKey tone="ivory">◀</DummyKey><DummyKey tone="ivory">▼</DummyKey><DummyKey tone="ivory">▶</DummyKey></div></div>
+      <span className="case-screw screw-a"/><span className="case-screw screw-b"/><span className="case-screw screw-c"/><span className="case-screw screw-d"/>
+    </div>
+  </section>;
+}

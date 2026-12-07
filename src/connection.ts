@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { initialState, reduce, type Command, type LightState } from '../shared/state';
+import { initialState, normalizeState, reduce, type Command, type LightState } from '../shared/state';
 export type Role = 'stage' | 'controller';
 // Production has a known, separate light API; local development keeps Vite's proxy.
 const api = (import.meta.env.VITE_API_URL?.trim() || (import.meta.env.PROD ? 'https://light-stage-api.yp21h-yesno-2026.workers.dev' : '')).replace(/\/$/, '');
@@ -48,7 +48,7 @@ export function useConnection(code: string, role: Role) {
         try {
           const data = JSON.parse(event.data);
           if (data.type === 'state') {
-            setState(data.state); setPeers(data.peers); setController(data.controller);
+            setState(normalizeState(data.state)); setPeers(data.peers); setController(data.controller);
             setStatus('connected'); failures = 0;
           }
         } catch { /* ignore malformed transport messages */ }

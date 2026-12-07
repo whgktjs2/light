@@ -1,21 +1,10 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Stage } from './Stage';
 import { createRoom, useConnection, type Role } from './connection';
-import { lights, output, type Command, type LightState } from '../shared/state';
+import { lights, output } from '../shared/state';
+import { Controller } from './Controller';
 import './style.css';
-
-function Controls({ state, send, disabled }: { state: LightState; send: (command: Command) => void; disabled: boolean }) {
-  return <section className="desk" aria-label="조명 조작">
-    {lights.map((light, i) => <div className="control-row" key={light.english} style={{ '--channel': light.color } as CSSProperties}>
-      <button className="light-switch" aria-label={`${light.name} 조명 전원`} aria-pressed={state.enabled[i]} disabled={disabled} onClick={() => send({ type: 'toggle', index: i, value: !state.enabled[i] })}>{light.name} {state.enabled[i] ? '켬' : '끔'}</button>
-      <input className="fader" type="range" min="0" max="100" step="1" aria-label={`${light.name} 밝기`} value={state.levels[i]} disabled={disabled} onChange={e => send({ type: 'level', index: i, value: Number(e.target.value) })}/>
-      <output data-testid={`level-${i}`}>{state.levels[i]}%</output>
-    </div>)}
-    <div className="control-row master-row"><label htmlFor="master">전체 밝기</label><input id="master" type="range" min="0" max="100" aria-label="전체 밝기" value={state.master} disabled={disabled} onChange={e => send({ type: 'master', value: Number(e.target.value) })}/><output>{state.master}%</output></div>
-    <div className="control-actions"><button className="blackout" disabled={disabled} aria-label="BLACKOUT" aria-pressed={state.blackout} onClick={() => send({ type: 'blackout', value: !state.blackout })}>{state.blackout ? '조명 복원' : '전체 소등'}</button><button disabled={disabled} onClick={() => send({ type: 'reset' })}>초기화</button></div>
-  </section>;
-}
 
 function App() {
   const params = new URLSearchParams(location.hash.slice(1));
@@ -44,8 +33,8 @@ function App() {
     </header>
     {error && <div className="error" role="alert">{error}</div>}
     {code && ['error', 'expired', 'replaced'].includes(status) && <div className="error" role="alert">연결을 해제하고 코드를 다시 입력하세요.</div>}
-    {role === 'stage' && <section className="stage-panel"><Stage state={state}/><div className="outputs">{lights.map((light, i) => <span key={light.english} style={{ color: light.color }}>{light.name} <output data-testid={`output-${i}`}>{Math.round(output(state, i))}%</output></span>)}</div></section>}
-    {(role === 'controller' || !code) && <Controls state={state} send={send} disabled={!canControl}/>}
+    {role === 'stage' && <section className="stage-panel"><Stage state={state}/><div className="outputs">{lights.map((light, i) => <span key={light.number} style={{ color: state.colors[i] }}>{light.number} <output data-testid={`output-${i}`} data-color={state.colors[i]}>{Math.round(output(state, i))}%</output></span>)}</div></section>}
+    {(role === 'controller' || !code) && <Controller state={state} send={send} disabled={!canControl}/>}
   </main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

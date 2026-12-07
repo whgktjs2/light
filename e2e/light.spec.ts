@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 test('로컬 조명, 마스터, Blackout 복원과 초기화', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('canvas')).toBeVisible();
-  await page.getByRole('slider', { name: '빨강 밝기', exact: true }).fill('40');
+  await page.getByRole('slider', { name: '1번 밝기', exact: true }).fill('40');
   await page.getByRole('slider', { name: '전체 밝기', exact: true }).fill('50');
   await expect(page.getByTestId('output-0')).toHaveText('20%');
   await page.getByRole('button', { name: 'BLACKOUT' }).click();
@@ -25,8 +25,8 @@ test('서로 다른 브라우저의 무대와 아이패드 조작 및 재접속'
   await pad.getByRole('textbox', { name: '연결 코드' }).fill(code);
   await pad.getByRole('button', { name: '연결', exact: true }).click();
   await expect(pad.getByRole('status').first()).toHaveText('연결됨');
-  await pad.getByRole('slider', { name: '빨강 밝기', exact: true }).fill('30');
-  await pad.getByRole('button', { name: '초록 조명 전원', exact: true }).click();
+  await pad.getByRole('slider', { name: '1번 밝기', exact: true }).fill('30');
+  await pad.getByRole('button', { name: '2번 조명 전원', exact: true }).click();
   await expect(page.getByTestId('output-0')).toHaveText('30%');
   await expect(page.getByTestId('output-1')).toHaveText('0%');
   await pad.getByRole('button', { name: 'BLACKOUT' }).click();
@@ -35,14 +35,35 @@ test('서로 다른 브라우저의 무대와 아이패드 조작 및 재접속'
   await expect(page.getByTestId('output-2')).toHaveText('75%');
   await context.setOffline(true);
   await expect(pad.getByRole('status').first()).not.toHaveText('연결됨', { timeout: 15000 });
-  await expect(pad.getByRole('slider', { name: '빨강 밝기', exact: true })).toBeDisabled();
+  await expect(pad.getByRole('slider', { name: '1번 밝기', exact: true })).toBeDisabled();
   await context.setOffline(false);
   await expect(pad.getByRole('status').first()).toHaveText('연결됨', { timeout: 20000 });
   await expect(pad.getByTestId('level-0')).toHaveText('30%');
+  const colors = Array.from({ length: 12 }, (_, i) => ({ number: i + 1, color: i === 11 ? '#ff00ff' : '#00aaff' }));
+  await pad.getByLabel('색상 JSON 파일').setInputFiles({ name: 'fixture-colors.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ fixtures: colors })) });
+  await pad.getByRole('slider', { name: '12번 밝기', exact: true }).fill('66');
+  await expect(page.getByTestId('output-11')).toHaveText('66%');
+  await expect(page.getByTestId('output-11')).toHaveAttribute('data-color', '#ff00ff');
+  await expect(pad.getByTestId('selected-color')).toHaveText('#FF00FF');
+  await pad.getByRole('button', { name: '초기화', exact: true }).click();
+  await expect(page.getByTestId('output-11')).toHaveText('0%');
+  await expect(page.getByTestId('output-11')).toHaveAttribute('data-color', '#ff00ff');
+  await pad.reload();
+  await expect(pad.getByRole('status').first()).toHaveText('연결됨', { timeout: 20000 });
+  await pad.getByRole('slider', { name: '12번 밝기', exact: true }).fill('40');
+  await expect(page.getByTestId('output-11')).toHaveText('40%');
+  await expect(pad.getByTestId('selected-color')).toHaveText('#FF00FF');
   const desk = await pad.locator('.desk').boundingBox();
   expect(desk!.y + desk!.height).toBeLessThanOrEqual(768);
   await pad.screenshot({ path: 'docs/controller-ipad.png', fullPage: true });
   await context.close();
+});
+test('잘못된 색상 파일은 적용하지 않는다', async ({ page }) => {
+  await page.goto('/#view=controller');
+  await page.getByLabel('색상 JSON 파일').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ fixtures: [{ number: 1, color: '#ff0000' }] })) });
+  await expect(page.getByRole('alert')).toContainText('1~12번');
+  await expect(page.getByTestId('selected-color')).toHaveText('#FF182D');
+  await expect(page.getByRole('slider', { name: '12번 밝기' })).toBeVisible();
 });
 test('아이폰 크기에서도 가로 넘침이 없다', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

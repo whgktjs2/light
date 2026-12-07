@@ -11,7 +11,7 @@ describe('조명 출력과 입력 검증', () => {
     expect(output(state, 0)).toBe(30);
     expect(state.levels[1]).toBe(75);
   });
-  it.each([null, {}, {type:'level',index:3,value:50}, {type:'level',index:-1,value:1}, {type:'level',index:0,value:NaN}, {type:'level',index:0,value:101}, {type:'toggle',index:0,value:'false'}, {type:'master',value:-1}, {type:'blackout',value:0}])('잘못된 원격 명령을 거절한다: %j', command => expect(isCommand(command)).toBe(false));
+  it.each([null, {}, {type:'level',index:12,value:50}, {type:'level',index:-1,value:1}, {type:'level',index:0,value:NaN}, {type:'level',index:0,value:101}, {type:'toggle',index:0,value:'false'}, {type:'master',value:-1}, {type:'blackout',value:0}])('잘못된 원격 명령을 거절한다: %j', command => expect(isCommand(command)).toBe(false));
   it('리셋해도 상태 버전은 증가한다', () => {
     const state = { ...initialState(), revision: 20, blackout: true };
     expect(reduce(state, { type: 'reset' })).toEqual({ ...initialState(), revision: 21 });

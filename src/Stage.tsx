@@ -15,7 +15,7 @@ export function Stage({ state }: { state: LightState }) {
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.2;
     element.appendChild(renderer.domElement);
-    renderer.domElement.setAttribute('aria-label', '빨강 초록 파랑 조명이 비추는 3D 강당 무대');
+    renderer.domElement.setAttribute('aria-label', '1번부터 12번 조명이 비추는 3D 강당 무대');
     const scene = new T.Scene(); scene.background = new T.Color('#121720');
     scene.fog = new T.Fog('#121720', 20, 48);
     const camera = new T.PerspectiveCamera(40, 1, 0.1, 100);
@@ -46,23 +46,26 @@ export function Stage({ state }: { state: LightState }) {
     const floor = new T.Mesh(new T.PlaneGeometry(45, 35), new T.MeshStandardMaterial({ color: '#171c24', roughness: 1 }));
     floor.rotation.x = -Math.PI / 2; floor.position.set(0, -.82, 0); scene.add(floor);
     for (const side of [-1, 1]) for (let i = 0; i < 3; i++) box(.9, .2 * (i + 1), .35, '#8c7051', side * 6.15, -.8 + .1 * (i + 1), -.2 - i * .35);
-    // Three temporary fixtures only. Not an inference of the photographed rig.
+    // Twelve temporary fixtures, independent of the real auditorium layout.
     const spots: T.SpotLight[] = []; const beams: T.Mesh[] = []; const lenses: T.Mesh[] = [];
     lights.forEach((light, i) => {
-      const x = (i - 1) * 3.2;
-      const source = new T.Vector3(x, 4.8, -.15);
-      const target = new T.Vector3(x * .65, .05, -2.3);
-      const spot = new T.SpotLight(light.beam, 110, 20, .36, .75, 1.4);
+      const row = Math.floor(i / 6);
+      const x = ((i % 6) - 2.5) * 1.8;
+      const color = current.current.colors[i];
+      const source = new T.Vector3(x, 4.8, -.15 - row * 2.3);
+      const target = new T.Vector3(x * .85, .05, -1.8 - row * 1.8);
+      const spot = new T.SpotLight(color, 110, 20, .26, .75, 1.4);
       spot.position.copy(source); spot.target.position.copy(target); scene.add(spot, spot.target); spots.push(spot);
       const housing = new T.Mesh(new T.CylinderGeometry(.17, .22, .45, 16), new T.MeshStandardMaterial({ color: '#10151d', metalness: .7, roughness: .4 }));
       housing.position.copy(source); housing.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), target.clone().sub(source).normalize()); scene.add(housing);
-      const lens = new T.Mesh(new T.SphereGeometry(.13, 12, 8), new T.MeshBasicMaterial({ color: light.beam })); lens.position.copy(source).lerp(target, .045); scene.add(lens); lenses.push(lens);
+      const lens = new T.Mesh(new T.SphereGeometry(.13, 12, 8), new T.MeshBasicMaterial({ color })); lens.position.copy(source).lerp(target, .045); scene.add(lens); lenses.push(lens);
       const length = source.distanceTo(target);
-      const material = new T.MeshBasicMaterial({ color: light.beam, transparent: true, opacity: .08, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
-      const beam = new T.Mesh(new T.ConeGeometry(1.55, length, 48, 1, true), material);
+      const material = new T.MeshBasicMaterial({ color, transparent: true, opacity: .08, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+      const beam = new T.Mesh(new T.ConeGeometry(1.1, length, 32, 1, true), material);
       beam.position.copy(source).lerp(target, .5); beam.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), source.clone().sub(target).normalize()); scene.add(beam); beams.push(beam);
     });
     box(11, .055, .055, '#56606e', 0, 5.04, -.15);
+    box(11, .055, .055, '#56606e', 0, 5.04, -2.45);
     const resize = () => {
       const { width, height } = element.getBoundingClientRect();
       renderer.setSize(width, height); camera.aspect = width / Math.max(height, 1);
@@ -76,6 +79,10 @@ export function Stage({ state }: { state: LightState }) {
     const draw = () => {
       spots.forEach((spot, i) => {
         const value = output(current.current, i) / 100;
+        const color = current.current.colors[i];
+        spot.color.set(color);
+        (beams[i].material as T.MeshBasicMaterial).color.set(color);
+        (lenses[i].material as T.MeshBasicMaterial).color.set(color);
         spot.intensity = value * 120;
         (beams[i].material as T.MeshBasicMaterial).opacity = value * .095;
         lenses[i].visible = value > 0;
