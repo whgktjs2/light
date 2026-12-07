@@ -17,4 +17,29 @@ describe('조명 출력과 입력 검증', () => {
     expect(reduce(state, { type: 'reset' })).toEqual({ ...initialState(), revision: 21 });
     expect(state.blackout).toBe(true);
   });
+  it('순간 점등은 마스터와 기존 전원을 넘어 100%를 출력하고 해제 시 원래 출력으로 복원한다', () => {
+    let state = reduce(initialState(), { type: 'level', index: 0, value: 60 });
+    state = reduce(state, { type: 'master', value: 50 });
+    state = reduce(state, { type: 'flash', index: 0, value: true });
+    expect(output(state, 0)).toBe(100); expect(state.levels[0]).toBe(60);
+    state = reduce(state, { type: 'flash', index: 0, value: false });
+    expect(output(state, 0)).toBe(30);
+    state = reduce(state, { type: 'toggle', index: 0, value: false });
+    state = reduce(state, { type: 'flash', index: 0, value: true });
+    expect(output(state, 0)).toBe(100);
+    state = reduce(state, { type: 'releaseFlashes' });
+    expect(output(state, 0)).toBe(0); expect(state.enabled[0]).toBe(false);
+  });
+  it('동시 점등은 독립적으로 해제되고 Blackout과 초기화가 적용된다', () => {
+    let state = reduce(initialState(), { type: 'flash', index: 0, value: true });
+    state = reduce(state, { type: 'flash', index: 19, value: true });
+    state = reduce(state, { type: 'flash', index: 0, value: false });
+    expect(output(state, 0)).toBe(75); expect(output(state, 19)).toBe(100);
+    state = reduce(state, { type: 'blackout', value: true });
+    expect(output(state, 19)).toBe(0);
+    state = reduce(state, { type: 'reset' });
+    expect(state.flash.every(value => !value)).toBe(true); expect(output(state, 19)).toBe(0);
+    expect(isCommand({ type: 'flash', index: 20, value: true })).toBe(false);
+    expect(isCommand({ type: 'flash', index: 1, value: 'true' })).toBe(false);
+  });
 });

@@ -1,4 +1,5 @@
 import { initialState, isCommand, normalizeState, reduce, type LightState } from '../shared/state';
+import { activeFlashes, FLASH_LEASE_MS, nextFlashExpiry, type FlashLeases } from '../shared/flash';
 interface Env { ROOMS: DurableObjectNamespace; ALLOWED_ORIGINS: string }
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 function roomCode() {
@@ -40,10 +41,16 @@ export default {
 export class LightRoom {
   private state: LightState = initialState();
   private exists = false;
+  private expiresAt = Date.now() + 24 * 60 * 60 * 1000;
   constructor(private ctx: DurableObjectState) {
     ctx.blockConcurrencyWhile(async () => {
       const saved = await ctx.storage.get<LightState>('state');
-      if (saved) { this.state = normalizeState(saved); this.exists = true; }
+      if (saved) {
+        this.state = normalizeState({ ...saved, flash: [] }); this.exists = true;
+        this.expiresAt = await ctx.storage.get<number>('expiresAt') || await ctx.storage.getAlarm() || this.expiresAt;
+        await ctx.storage.put('expiresAt', this.expiresAt);
+        this.refreshFlashes();
+      }
     });
   }
   async fetch(request: Request) {
@@ -51,8 +58,9 @@ export class LightRoom {
     if (url.pathname === '/init') {
       if (this.exists) return json({ error: 'exists' }, 409);
       this.exists = true;
-      await this.ctx.storage.put('state', this.state);
-      await this.ctx.storage.setAlarm(Date.now() + 24 * 60 * 60 * 1000);
+      this.expiresAt = Date.now() + 24 * 60 * 60 * 1000;
+      await this.ctx.storage.put({ state: this.state, expiresAt: this.expiresAt });
+      await this.ctx.storage.setAlarm(this.expiresAt);
       return json({ ok: true });
     }
     if (!this.exists) return json({ error: '방이 없거나 만료되었습니다.' }, 404);
@@ -66,21 +74,35 @@ export class LightRoom {
       for (const ws of sockets) {
         const peer = ws.deserializeAttachment();
         if (peer?.role === 'controller') {
-          if (peer.client === client) ws.close(1000, 'replaced');
+          if (peer.client === client) { ws.serializeAttachment({ ...peer, flashes: {} }); ws.close(1000, 'replaced'); }
           else return json({ error: '다른 컨트롤러가 연결되어 있습니다.' }, 409);
         }
       }
     }
     const pair = new WebSocketPair();
-    pair[1].serializeAttachment({ role, client });
+    pair[1].serializeAttachment({ role, client, flashes: {} });
     this.ctx.acceptWebSocket(pair[1]);
     this.broadcast();
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
   broadcast() {
+    this.refreshFlashes();
     const sockets = this.ctx.getWebSockets().filter(ws => ws.readyState === 1);
     const message = JSON.stringify({ type: 'state', state: this.state, peers: sockets.length, controller: sockets.some(ws => ws.deserializeAttachment()?.role === 'controller') });
     for (const socket of sockets) { try { socket.send(message); } catch { /* closed peer */ } }
+  }
+  leases(): FlashLeases[] {
+    return this.ctx.getWebSockets().filter(ws => ws.readyState === 1).map(ws => ws.deserializeAttachment()?.flashes || {});
+  }
+  refreshFlashes() {
+    const flash = activeFlashes(this.leases());
+    if (flash.some((value, i) => value !== this.state.flash[i])) this.state = { ...this.state, flash, revision: this.state.revision + 1 };
+  }
+  async scheduleAlarm() { await this.ctx.storage.setAlarm(nextFlashExpiry(this.leases(), this.expiresAt)); }
+  async clearFlashes(ws: WebSocket) {
+    const peer = ws.deserializeAttachment();
+    ws.serializeAttachment({ ...peer, flashes: {} });
+    this.broadcast(); await this.scheduleAlarm();
   }
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
     if (data === 'ping') { ws.send('pong'); return; }
@@ -89,13 +111,26 @@ export class LightRoom {
     let command: unknown;
     try { command = JSON.parse(data); } catch { return; }
     if (!isCommand(command)) return;
+    if (command.type === 'flash' || command.type === 'releaseFlashes') {
+      const peer = ws.deserializeAttachment();
+      const flashes: FlashLeases = { ...peer.flashes };
+      if (command.type === 'releaseFlashes') return this.clearFlashes(ws);
+      if (command.value) flashes[command.index] = Date.now() + FLASH_LEASE_MS;
+      else delete flashes[command.index];
+      ws.serializeAttachment({ ...peer, flashes });
+      this.broadcast(); await this.scheduleAlarm(); return;
+    }
+    if (command.type === 'reset') {
+      for (const socket of this.ctx.getWebSockets()) socket.serializeAttachment({ ...socket.deserializeAttachment(), flashes: {} });
+    }
     this.state = reduce(this.state, command);
-    await this.ctx.storage.put('state', this.state);
+    await this.ctx.storage.put('state', { ...this.state, flash: this.state.flash.map(() => false) });
     this.broadcast();
   }
-  webSocketClose(ws: WebSocket, code: number) { ws.close(code === 1006 ? 1000 : code); this.broadcast(); }
-  webSocketError(ws: WebSocket) { ws.close(1011, 'connection error'); }
+  async webSocketClose(ws: WebSocket, code: number) { ws.close(code === 1006 ? 1000 : code); await this.clearFlashes(ws); }
+  async webSocketError(ws: WebSocket) { ws.close(1011, 'connection error'); await this.clearFlashes(ws); }
   async alarm() {
+    if (Date.now() < this.expiresAt) { this.broadcast(); await this.scheduleAlarm(); return; }
     for (const ws of this.ctx.getWebSockets()) ws.close(1000, 'room expired');
     await this.ctx.storage.deleteAll(); this.exists = false; this.state = initialState();
   }

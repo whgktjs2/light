@@ -57,6 +57,7 @@ export function useConnection(code: string, role: Role) {
         if (socket.current !== ws) return;
         clearInterval(heartbeat);
         if (disposed) return;
+        setState(current => ({ ...current, flash: current.flash.map(() => false) }));
         if (event.reason === 'room expired') { setStatus('expired'); return; }
         if (event.reason === 'replaced') { setStatus('replaced'); return; }
         failures++;
