@@ -35,7 +35,7 @@ function App() {
     {error && <div className="error" role="alert">{error}</div>}
     {code && ['error', 'expired', 'replaced'].includes(status) && <div className="error" role="alert">연결을 해제하고 코드를 다시 입력하세요.</div>}
     {role === 'stage' && <section className="stage-panel"><Stage state={state}/><div className="outputs">{lights.map((light, i) => <span key={light.number} title={fixtureName(i)} style={{ color: state.colors[i], opacity: i < 5 ? 1 : .4 }}>{light.number} <output data-testid={`output-${i}`} data-color={state.colors[i]}>{Math.round(output(state, i))}%</output></span>)}</div></section>}
-    {(role === 'controller' || !code) && <Controller key={role} state={state} send={send} disabled={!canControl}/>}
+    {(role === 'controller' || !code) && <Controller key={role} state={state} send={send} disabled={!canControl} tabletView={role === 'controller'}/>}
   </main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

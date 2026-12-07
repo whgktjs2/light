@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type
 import { BANK_COUNT, FIXTURES_PER_BANK, fixtureFile, parseFixtureFile } from '../shared/fixtures';
 import { fixtureName } from '../shared/layout';
 import { lights, output, type Command, type LightState } from '../shared/state';
+import { ConsoleViewport } from './ConsoleViewport';
 
-type Props = { state: LightState; send: (command: Command) => void; disabled: boolean };
+type Props = { state: LightState; send: (command: Command) => void; disabled: boolean; tabletView?: boolean };
 const pending = '실제 장비 기능 자료 확인 후 연결 예정';
 function DummyKey({ children, tone = '' }: { children?: React.ReactNode; tone?: string }) {
   return <button className={`hardware-key ${tone}`} disabled title={pending}>{children || <span aria-hidden="true">&nbsp;</span>}</button>;
@@ -11,7 +12,7 @@ function DummyKey({ children, tone = '' }: { children?: React.ReactNode; tone?: 
 function DummyFader({ index }: { index: number }) {
   return <div className={`dummy-fader fader-${index}`} aria-hidden="true"><span className="track-number">{index}</span><div className="fader-ruler"><i className="fixed-cap"/></div></div>;
 }
-export function Controller({ state, send, disabled }: Props) {
+export function Controller({ state, send, disabled, tabletView = false }: Props) {
   const sendRef = useRef(send); sendRef.current = send;
   const held = useRef(new Map<string, number>());
   const press = (key: string, index: number) => {
@@ -73,9 +74,10 @@ export function Controller({ state, send, disabled }: Props) {
     const link = document.createElement('a'); link.href = url; link.download = 'fixture-colors.json'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const tools = <div className="config-tools"><button disabled={disabled} onClick={() => input.current?.click()}>색상 불러오기</button><input ref={input} type="file" accept=".json,application/json" aria-label="색상 JSON 파일" className="file-input" onChange={importColors} disabled={disabled}/><button onClick={saveColors}>JSON 저장</button><a href={`${import.meta.env.BASE_URL}fixture-color-editor.html`} download="조명색상설정.html">색상 설정파일</a></div>;
   return <section className="controller-area" aria-label="조명 조작">
-    <div className="config-tools"><button disabled={disabled} onClick={() => input.current?.click()}>색상 불러오기</button><input ref={input} type="file" accept=".json,application/json" aria-label="색상 JSON 파일" className="file-input" onChange={importColors} disabled={disabled}/><button onClick={saveColors}>JSON 저장</button><a href={`${import.meta.env.BASE_URL}fixture-color-editor.html`} download="조명색상설정.html">색상 설정파일</a></div>
     {fileError && <div className="error" role="alert">{fileError}</div>}
+    <ConsoleViewport active={tabletView} tools={tools} onResize={releaseAll}>
     <div className="desk console-chassis">
       <div className="chassis-top"><span className="socket"/><span className="socket small"/><span className="hardware-caption">INTELLIGENT MOVING LIGHT CONTROLLER</span><strong>NTD</strong></div>
       <div className="top-bank"><div className="top-faders">{Array.from({ length: 24 }, (_, i) => <DummyFader key={i} index={i + 1}/>)}</div><div className="grand-master"><label htmlFor="master">MASTER</label><input id="master" className="vertical-fader master-fader" type="range" min="0" max="100" aria-label="전체 밝기" value={state.master} disabled={disabled} onChange={e => send({ type: 'master', value: Number(e.target.value) })}/><output>{state.master}%</output></div><DummyFader index={0}/></div>
@@ -94,5 +96,6 @@ export function Controller({ state, send, disabled }: Props) {
       <div className="command-bank"><div className="function-grid"><DummyKey tone="ivory">ESC</DummyKey><DummyKey tone="blue">MODE</DummyKey><DummyKey tone="blue">SETUP</DummyKey><DummyKey tone="yellow">EDIT</DummyKey><DummyKey>COPY</DummyKey><DummyKey>DELETE</DummyKey><DummyKey>MOVE</DummyKey><DummyKey>AUTO</DummyKey><DummyKey>MUSIC</DummyKey></div><button className="hardware-key blackout" aria-label="BLACKOUT" aria-pressed={state.blackout} disabled={disabled} onClick={() => send({ type: 'blackout', value: !state.blackout })}>BLACKOUT</button><button className="hardware-key reset-key" disabled={disabled} onClick={() => { releaseAll(); send({ type: 'reset' }); }}>초기화</button><div className="arrow-keys"><DummyKey tone="ivory">▲</DummyKey><DummyKey tone="ivory">◀</DummyKey><DummyKey tone="ivory">▼</DummyKey><DummyKey tone="ivory">▶</DummyKey></div></div>
       <span className="case-screw screw-a"/><span className="case-screw screw-b"/><span className="case-screw screw-c"/><span className="case-screw screw-d"/>
     </div>
+    </ConsoleViewport>
   </section>;
 }
