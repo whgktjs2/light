@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as T from 'three';
-import { lights, output, type LightState } from '../shared/state';
+import { output, type LightState } from '../shared/state';
+import { emitters } from '../shared/layout';
 
 export function Stage({ state }: { state: LightState }) {
   const host = useRef<HTMLDivElement>(null);
@@ -15,7 +16,7 @@ export function Stage({ state }: { state: LightState }) {
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.2;
     element.appendChild(renderer.domElement);
-    renderer.domElement.setAttribute('aria-label', '1번부터 12번 조명이 비추는 3D 강당 무대');
+    renderer.domElement.setAttribute('aria-label', '앞뒤 흰색 조명과 왼쪽 중앙 오른쪽 핀조명이 비추는 강당 무대');
     const scene = new T.Scene(); scene.background = new T.Color('#121720');
     scene.fog = new T.Fog('#121720', 20, 48);
     const camera = new T.PerspectiveCamera(40, 1, 0.1, 100);
@@ -38,6 +39,7 @@ export function Stage({ state }: { state: LightState }) {
     box(13.8, .5, .55, '#40454d', 0, 5.25, -4.9);
     box(8.3, 3.55, .12, '#111820', 0, 2.45, -5.02);
     box(8.05, 3.3, .05, '#283546', 0, 2.45, -4.93);
+    box(11.6, .55, .08, '#283241', 0, 4.63, -4.75);
     // Curtain pleats, independent of the final lighting arrangement.
     for (const side of [-1, 1]) for (let i = 0; i < 12; i++) {
       const curtain = new T.Mesh(new T.CylinderGeometry(.13, .16, 5, 10), new T.MeshStandardMaterial({ color: i % 2 ? '#141b2c' : '#202b42', roughness: 1 }));
@@ -46,46 +48,46 @@ export function Stage({ state }: { state: LightState }) {
     const floor = new T.Mesh(new T.PlaneGeometry(45, 35), new T.MeshStandardMaterial({ color: '#171c24', roughness: 1 }));
     floor.rotation.x = -Math.PI / 2; floor.position.set(0, -.82, 0); scene.add(floor);
     for (const side of [-1, 1]) for (let i = 0; i < 3; i++) box(.9, .2 * (i + 1), .35, '#8c7051', side * 6.15, -.8 + .1 * (i + 1), -.2 - i * .35);
-    // Twelve temporary fixtures, independent of the real auditorium layout.
-    const spots: T.SpotLight[] = []; const beams: T.Mesh[] = []; const lenses: T.Mesh[] = [];
-    lights.forEach((light, i) => {
-      const row = Math.floor(i / 6);
-      const x = ((i % 6) - 2.5) * 1.8;
-      const color = current.current.colors[i];
-      const source = new T.Vector3(x, 4.8, -.15 - row * 2.3);
-      const target = new T.Vector3(x * .85, .05, -1.8 - row * 1.8);
-      const spot = new T.SpotLight(color, 110, 20, .26, .75, 1.4);
-      spot.position.copy(source); spot.target.position.copy(target); scene.add(spot, spot.target); spots.push(spot);
+    // Two wash groups and six front pin fixtures, paired on channels 3, 4, 5.
+    // Channels 6–20 stay unassigned; no invented fixtures behind the banner.
+    const rig: { channel: number; kind: 'wash' | 'pin'; intensity: number; spot: T.SpotLight; beam: T.Mesh; lens: T.Mesh }[] = [];
+    emitters.forEach(emitter => {
+      const color = current.current.colors[emitter.channel];
+      const source = new T.Vector3(...emitter.source);
+      const target = new T.Vector3(...emitter.target);
+      const spot = new T.SpotLight(color, emitter.intensity, 20, emitter.angle, .8, 1.4);
+      spot.position.copy(source); spot.target.position.copy(target); scene.add(spot, spot.target);
       const housing = new T.Mesh(new T.CylinderGeometry(.17, .22, .45, 16), new T.MeshStandardMaterial({ color: '#10151d', metalness: .7, roughness: .4 }));
       housing.position.copy(source); housing.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), target.clone().sub(source).normalize()); scene.add(housing);
-      const lens = new T.Mesh(new T.SphereGeometry(.13, 12, 8), new T.MeshBasicMaterial({ color })); lens.position.copy(source).lerp(target, .045); scene.add(lens); lenses.push(lens);
+      const lens = new T.Mesh(new T.SphereGeometry(.13, 12, 8), new T.MeshBasicMaterial({ color })); lens.position.copy(source).lerp(target, .045); scene.add(lens);
       const length = source.distanceTo(target);
       const material = new T.MeshBasicMaterial({ color, transparent: true, opacity: .08, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
-      const beam = new T.Mesh(new T.ConeGeometry(1.1, length, 32, 1, true), material);
-      beam.position.copy(source).lerp(target, .5); beam.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), source.clone().sub(target).normalize()); scene.add(beam); beams.push(beam);
+      const beam = new T.Mesh(new T.ConeGeometry(emitter.radius, length, 32, 1, true), material);
+      beam.position.copy(source).lerp(target, .5); beam.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), source.clone().sub(target).normalize()); scene.add(beam);
+      rig.push({ channel: emitter.channel, kind: emitter.kind, intensity: emitter.intensity, spot, beam, lens });
     });
-    box(11, .055, .055, '#56606e', 0, 5.04, -.15);
-    box(11, .055, .055, '#56606e', 0, 5.04, -2.45);
+    box(11, .055, .055, '#56606e', 0, 5.45, 1.15);
+    box(11, .055, .055, '#56606e', 0, 5.04, -4.5);
     const resize = () => {
       const { width, height } = element.getBoundingClientRect();
       renderer.setSize(width, height); camera.aspect = width / Math.max(height, 1);
       const tangent = Math.tan(T.MathUtils.degToRad(20));
-      const distance = Math.max(3.7 / (tangent * .9), 7.1 / (tangent * camera.aspect * .85));
-      camera.position.set(0, 2 + distance * .14, -2.3 + distance);
-      camera.lookAt(0, 2, -2.3); camera.updateProjectionMatrix();
+      const distance = Math.max(4.2 / (tangent * .9), 7.1 / (tangent * camera.aspect * .85));
+      camera.position.set(0, 2.3 + distance * .14, -2.3 + distance);
+      camera.lookAt(0, 2.3, -2.3); camera.updateProjectionMatrix();
     };
     const observer = new ResizeObserver(resize); observer.observe(element); resize();
     let frame = 0;
     const draw = () => {
-      spots.forEach((spot, i) => {
-        const value = output(current.current, i) / 100;
-        const color = current.current.colors[i];
+      rig.forEach(({ channel, kind, intensity, spot, beam, lens }) => {
+        const value = output(current.current, channel) / 100;
+        const color = current.current.colors[channel];
         spot.color.set(color);
-        (beams[i].material as T.MeshBasicMaterial).color.set(color);
-        (lenses[i].material as T.MeshBasicMaterial).color.set(color);
-        spot.intensity = value * 120;
-        (beams[i].material as T.MeshBasicMaterial).opacity = value * .095;
-        lenses[i].visible = value > 0;
+        (beam.material as T.MeshBasicMaterial).color.set(color);
+        (lens.material as T.MeshBasicMaterial).color.set(color);
+        spot.intensity = value * intensity;
+        (beam.material as T.MeshBasicMaterial).opacity = value * (kind === 'pin' ? .095 : .008);
+        lens.visible = value > 0;
       });
       renderer.render(scene, camera); frame = requestAnimationFrame(draw);
     };

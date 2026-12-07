@@ -3,13 +3,16 @@ export const lights = Array.from({ length: FIXTURE_COUNT }, (_, index) => ({ num
 export type LightState = { levels: number[]; enabled: boolean[]; colors: string[]; master: number; blackout: boolean; revision: number };
 export type Command = { type: 'level'; index: number; value: number } | { type: 'toggle'; index: number; value: boolean } | { type: 'master'; value: number } | { type: 'blackout'; value: boolean } | { type: 'reset' } | { type: 'colors'; colors: string[] };
 export const initialState = (): LightState => ({ levels: lights.map((_, i) => i < 3 ? 75 : 0), enabled: lights.map(() => true), colors: [...defaultColors], master: 100, blackout: false, revision: 0 });
-// Extend persisted three-light sessions without discarding their levels or blackout.
+// Extend older sessions without losing brightness values on hidden banks.
 export function normalizeState(value: Partial<LightState>): LightState {
   const state = initialState();
   const percent = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100;
   state.levels = state.levels.map((v, i) => percent(value.levels?.[i]) ? value.levels![i] : v);
   state.enabled = state.enabled.map((v, i) => typeof value.enabled?.[i] === 'boolean' ? value.enabled[i] : v);
-  if (validColors(value.colors)) state.colors = [...value.colors];
+  if (Array.isArray(value.colors) && value.colors.length === 12) {
+    state.colors = state.colors.map((color, i) => i >= 5 && /^#[0-9a-f]{6}$/i.test(value.colors![i] || '') ? value.colors![i] : color);
+  }
+  else if (validColors(value.colors)) state.colors = [...value.colors];
   if (percent(value.master)) state.master = value.master;
   if (typeof value.blackout === 'boolean') state.blackout = value.blackout;
   if (Number.isSafeInteger(value.revision) && Number(value.revision) >= 0) state.revision = value.revision!;

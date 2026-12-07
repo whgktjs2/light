@@ -1,8 +1,8 @@
 {
   "fixtures": [
-    { "number": 1, "color": "#ff182d" },
-    { "number": 2, "color": "#20ff69" },
-    { "number": 3, "color": "#2864ff" },
+    { "number": 1, "color": "#ffffff" },
+    { "number": 2, "color": "#ffffff" },
+    { "number": 3, "color": "#ffffff" },
     { "number": 4, "color": "#ffffff" },
     { "number": 5, "color": "#ffffff" },
     { "number": 6, "color": "#ffffff" },
@@ -11,6 +11,14 @@
     { "number": 9, "color": "#ffffff" },
     { "number": 10, "color": "#ffffff" },
     { "number": 11, "color": "#ffffff" },
-    { "number": 12, "color": "#ffffff" }
+    { "number": 12, "color": "#ffffff" },
+    { "number": 13, "color": "#ffffff" },
+    { "number": 14, "color": "#ffffff" },
+    { "number": 15, "color": "#ffffff" },
+    { "number": 16, "color": "#ffffff" },
+    { "number": 17, "color": "#ffffff" },
+    { "number": 18, "color": "#ffffff" },
+    { "number": 19, "color": "#ffffff" },
+    { "number": 20, "color": "#ffffff" }
   ]
 }

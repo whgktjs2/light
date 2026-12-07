@@ -1,5 +1,6 @@
-import { useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
-import { fixtureFile, parseFixtureFile } from '../shared/fixtures';
+import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
+import { BANK_COUNT, FIXTURES_PER_BANK, fixtureFile, parseFixtureFile } from '../shared/fixtures';
+import { fixtureName } from '../shared/layout';
 import { lights, output, type Command, type LightState } from '../shared/state';
 
 type Props = { state: LightState; send: (command: Command) => void; disabled: boolean };
@@ -11,7 +12,13 @@ function DummyFader({ index }: { index: number }) {
   return <div className={`dummy-fader fader-${index}`} aria-hidden="true"><span className="track-number">{index}</span><div className="fader-ruler"><i className="fixed-cap"/></div></div>;
 }
 export function Controller({ state, send, disabled }: Props) {
-  const [selected, setSelected] = useState(0);
+  const [bank, setBank] = useState(() => {
+    try { const saved = Number(sessionStorage.getItem('light-fixture-bank')); return Number.isInteger(saved) && saved >= 0 && saved < BANK_COUNT ? saved : 0; } catch { return 0; }
+  });
+  const [selected, setSelected] = useState(bank * FIXTURES_PER_BANK);
+  useEffect(() => { try { sessionStorage.setItem('light-fixture-bank', String(bank)); } catch { /* storage may be unavailable */ } }, [bank]);
+  const changeBank = (next: number) => { setBank(next); setSelected(next * FIXTURES_PER_BANK); };
+  const first = bank * FIXTURES_PER_BANK;
   const [fileError, setFileError] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const importColors = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -35,16 +42,16 @@ export function Controller({ state, send, disabled }: Props) {
     <div className="desk console-chassis">
       <div className="chassis-top"><span className="socket"/><span className="socket small"/><span className="hardware-caption">INTELLIGENT MOVING LIGHT CONTROLLER</span><strong>NTD</strong></div>
       <div className="top-bank"><div className="top-faders">{Array.from({ length: 24 }, (_, i) => <DummyFader key={i} index={i + 1}/>)}</div><div className="grand-master"><label htmlFor="master">MASTER</label><input id="master" className="vertical-fader master-fader" type="range" min="0" max="100" aria-label="전체 밝기" value={state.master} disabled={disabled} onChange={e => send({ type: 'master', value: Number(e.target.value) })}/><output>{state.master}%</output></div><DummyFader index={0}/></div>
-      <div className="fixture-bank" aria-label="1번부터 12번 조명">
-        {lights.map((light, i) => <div className={`fixture-strip ${selected === i ? 'selected-fixture' : ''}`} key={light.number} style={{ '--channel': state.colors[i] } as CSSProperties}>
+      <div className="fixture-section"><div className="fixture-bank" aria-label={`${first + 1}번부터 ${first + FIXTURES_PER_BANK}번 조명`}>
+        {lights.slice(first, first + FIXTURES_PER_BANK).map(light => { const i = light.number - 1; return <div className={`fixture-strip ${selected === i ? 'selected-fixture' : ''}`} key={light.number} style={{ '--channel': state.colors[i] } as CSSProperties} title={fixtureName(i)}>
           <span className="fixture-led" style={{ opacity: output(state, i) > 0 ? 1 : .18 }}/>
           <label className="fixture-number" htmlFor={`fixture-${i}`}>{light.number}</label>
           <div className="fixture-track"><input id={`fixture-${i}`} className="vertical-fader fader" type="range" min="0" max="100" aria-label={`${light.number}번 밝기`} value={state.levels[i]} disabled={disabled} onFocus={() => setSelected(i)} onChange={e => { setSelected(i); send({ type: 'level', index: i, value: Number(e.target.value) }); }}/></div>
           <button className="fixture-button" aria-label={`${light.number}번 조명 전원`} aria-pressed={state.enabled[i]} disabled={disabled} onClick={() => { setSelected(i); send({ type: 'toggle', index: i, value: !state.enabled[i] }); }}>{light.number}</button>
           <output className="fixture-value" data-testid={`level-${i}`}>{state.levels[i]}%</output>
-        </div>)}
-      </div>
-      <div className="display-bank"><div className="preset-keys">{Array.from({ length: 16 }, (_, i) => <DummyKey key={i} tone={i > 11 ? 'ivory' : ''}/>)}</div><div className="model-name">GT 1024S</div><div className="lcd-wrap"><div className="lcd" aria-live="polite"><span>FIXTURE {String(selected + 1).padStart(2, '0')}</span><strong data-testid="selected-dimmer">DIMMER {state.levels[selected]}%</strong><span className="lcd-color"><i style={{ background: state.colors[selected] }}/><output data-testid="selected-color">{state.colors[selected].toUpperCase()}</output></span><span>{state.blackout ? 'BLACKOUT' : `OUTPUT ${Math.round(output(state, selected))}%`}</span></div><div className="lcd-side">{Array.from({ length: 5 }, (_, i) => <DummyKey key={i} tone="ivory"/>)}</div></div></div>
+        </div>; })}
+      </div><div className="bank-switch" role="group" aria-label="조명 탭 전환"><button className="hardware-key ivory" aria-label="이전 조명 탭" disabled={bank === 0} onClick={() => changeBank(bank - 1)}>▲</button><button className="hardware-key ivory" aria-label="다음 조명 탭" disabled={bank === BANK_COUNT - 1} onClick={() => changeBank(bank + 1)}>▼</button><output data-testid="bank-page">{bank + 1}/{BANK_COUNT}</output></div></div>
+      <div className="display-bank"><div className="preset-keys">{Array.from({ length: 16 }, (_, i) => <DummyKey key={i} tone={i > 11 ? 'ivory' : ''}/>)}</div><div className="model-name">GT 1024S</div><div className="lcd-wrap"><div className="lcd" aria-live="polite"><span>TAB {bank + 1} · FIXTURE {String(selected + 1).padStart(2, '0')}</span><strong data-testid="selected-dimmer">DIMMER {state.levels[selected]}%</strong><span className="lcd-color"><i style={{ background: state.colors[selected] }}/><output data-testid="selected-color">{state.colors[selected].toUpperCase()}</output></span><span data-testid="selected-name">{state.blackout ? 'BLACKOUT' : fixtureName(selected)}</span></div><div className="lcd-side">{Array.from({ length: 5 }, (_, i) => <DummyKey key={i} tone="ivory"/>)}</div></div></div>
       <div className="key-bank"><div className="bank-tabs">{Array.from({ length: 10 }, (_, i) => <DummyKey key={i} tone={i > 6 && i < 9 ? 'red' : 'ivory'}/>)}</div><div className="bottom-key-grid">{Array.from({ length: 20 }, (_, i) => <div key={i}><span>{i + 1}</span><DummyKey/></div>)}</div></div>
       <div className="wheel-bank">{[1, 2].map(number => <div className="wheel-holder" key={number}><div className="encoder-wheel" role="img" aria-label={`휠 ${number}, 기능 확인 예정`} title={pending}><i/><i/><i/></div><span>WHEEL {number}</span></div>)}</div>
       <div className="command-bank"><div className="function-grid"><DummyKey tone="ivory">ESC</DummyKey><DummyKey tone="blue">MODE</DummyKey><DummyKey tone="blue">SETUP</DummyKey><DummyKey tone="yellow">EDIT</DummyKey><DummyKey>COPY</DummyKey><DummyKey>DELETE</DummyKey><DummyKey>MOVE</DummyKey><DummyKey>AUTO</DummyKey><DummyKey>MUSIC</DummyKey></div><button className="hardware-key blackout" aria-label="BLACKOUT" aria-pressed={state.blackout} disabled={disabled} onClick={() => send({ type: 'blackout', value: !state.blackout })}>BLACKOUT</button><button className="hardware-key reset-key" disabled={disabled} onClick={() => send({ type: 'reset' })}>초기화</button><div className="arrow-keys"><DummyKey tone="ivory">▲</DummyKey><DummyKey tone="ivory">◀</DummyKey><DummyKey tone="ivory">▼</DummyKey><DummyKey tone="ivory">▶</DummyKey></div></div>
